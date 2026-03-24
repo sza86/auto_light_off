@@ -1,0 +1,126 @@
+{
+  "title": "Auto Light Off",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add room",
+        "description": "First choose the room name and operating mode.",
+        "data": {
+          "room_name": "Room name",
+          "mode": "Operating mode"
+        }
+      },
+      "user_motion": {
+        "title": "Motion mode configuration",
+        "description": "In this mode the integration uses PIR sensors and resets the countdown when motion is detected.",
+        "data": {
+          "pir_1": "PIR motion sensor 1",
+          "pir_2": "PIR motion sensor 2 (optional)",
+          "lights": "Lights and switches",
+          "timeout_minutes": "Turn-off delay",
+          "manual_block_timeout_hours": "Automatic manual-block timeout",
+          "diagnostics_enabled": "Enable diagnostic logging"
+        }
+      },
+      "user_timer": {
+        "title": "Timer mode configuration",
+        "description": "In this mode the countdown starts when the light turns on, without using PIR sensors.",
+        "data": {
+          "lights": "Lights and switches",
+          "timeout_minutes": "Turn-off delay",
+          "manual_block_timeout_hours": "Automatic manual-block timeout",
+          "diagnostics_enabled": "Enable diagnostic logging"
+        }
+      },
+      "reconfigure": {
+        "title": "Edit room",
+        "description": "Change the room name and operating mode.",
+        "data": {
+          "room_name": "Room name",
+          "mode": "Operating mode"
+        }
+      },
+      "reconfigure_motion": {
+        "title": "Edit motion mode",
+        "description": "In this mode PIR fields are available.",
+        "data": {
+          "pir_1": "PIR motion sensor 1",
+          "pir_2": "PIR motion sensor 2 (optional)",
+          "lights": "Lights and switches",
+          "timeout_minutes": "Turn-off delay",
+          "manual_block_timeout_hours": "Automatic manual-block timeout",
+          "diagnostics_enabled": "Enable diagnostic logging"
+        }
+      },
+      "reconfigure_timer": {
+        "title": "Edit timer mode",
+        "description": "In timer mode PIR fields are hidden and unused.",
+        "data": {
+          "lights": "Lights and switches",
+          "timeout_minutes": "Turn-off delay",
+          "manual_block_timeout_hours": "Automatic manual-block timeout",
+          "diagnostics_enabled": "Enable diagnostic logging"
+        }
+      }
+    },
+    "error": {
+      "duplicate_pir": "The second PIR must be different from the first one.",
+      "at_least_one_light": "Select at least one light or switch entity.",
+      "invalid_timeout": "Enter a value greater than zero.",
+      "room_name_required": "Enter a room name.",
+      "pir_required_for_motion_mode": "In motion mode, select at least PIR 1."
+    },
+    "abort": {
+      "reconfigure_successful": "Configuration has been updated."
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "motion": "Motion",
+        "timer": "Timer"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Edit room",
+        "description": "Change the room name and operating mode.",
+        "data": {
+          "room_name": "Room name",
+          "mode": "Operating mode"
+        }
+      },
+      "motion": {
+        "title": "Motion mode settings",
+        "description": "In this mode PIR fields are available.",
+        "data": {
+          "pir_1": "PIR motion sensor 1",
+          "pir_2": "PIR motion sensor 2 (optional)",
+          "lights": "Lights and switches",
+          "timeout_minutes": "Turn-off delay",
+          "manual_block_timeout_hours": "Automatic manual-block timeout",
+          "diagnostics_enabled": "Enable diagnostic logging"
+        }
+      },
+      "timer": {
+        "title": "Timer mode settings",
+        "description": "In timer mode PIR fields are hidden and unused.",
+        "data": {
+          "lights": "Lights and switches",
+          "timeout_minutes": "Turn-off delay",
+          "manual_block_timeout_hours": "Automatic manual-block timeout",
+          "diagnostics_enabled": "Enable diagnostic logging"
+        }
+      }
+    },
+    "error": {
+      "duplicate_pir": "The second PIR must be different from the first one.",
+      "at_least_one_light": "Select at least one light or switch entity.",
+      "invalid_timeout": "Enter a value greater than zero.",
+      "room_name_required": "Enter a room name.",
+      "pir_required_for_motion_mode": "In motion mode, select at least PIR 1."
+    }
+  }
+}

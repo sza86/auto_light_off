@@ -1,0 +1,126 @@
+{
+  "title": "Auto Gaszenie Świateł",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Dodaj pomieszczenie",
+        "description": "Najpierw wybierz nazwę pomieszczenia i tryb pracy.",
+        "data": {
+          "room_name": "Nazwa pomieszczenia",
+          "mode": "Tryb pracy"
+        }
+      },
+      "user_motion": {
+        "title": "Konfiguracja trybu ruchu",
+        "description": "W tym trybie integracja korzysta z czujników PIR i resetuje odliczanie po wykryciu ruchu.",
+        "data": {
+          "pir_1": "Czujnik ruchu PIR 1",
+          "pir_2": "Czujnik ruchu PIR 2 (opcjonalny)",
+          "lights": "Lampy i przekaźniki",
+          "timeout_minutes": "Czas do wyłączenia",
+          "manual_block_timeout_hours": "Czas automatycznego wyłączenia blokady ręcznej",
+          "diagnostics_enabled": "Włącz logi diagnostyczne"
+        }
+      },
+      "user_timer": {
+        "title": "Konfiguracja trybu czasowego",
+        "description": "W tym trybie po włączeniu światła startuje odliczanie, bez użycia PIR.",
+        "data": {
+          "lights": "Lampy i przekaźniki",
+          "timeout_minutes": "Czas do wyłączenia",
+          "manual_block_timeout_hours": "Czas automatycznego wyłączenia blokady ręcznej",
+          "diagnostics_enabled": "Włącz logi diagnostyczne"
+        }
+      },
+      "reconfigure": {
+        "title": "Edytuj pomieszczenie",
+        "description": "Zmień nazwę pomieszczenia i tryb pracy.",
+        "data": {
+          "room_name": "Nazwa pomieszczenia",
+          "mode": "Tryb pracy"
+        }
+      },
+      "reconfigure_motion": {
+        "title": "Edytuj tryb ruchu",
+        "description": "W tym trybie dostępne są pola PIR.",
+        "data": {
+          "pir_1": "Czujnik ruchu PIR 1",
+          "pir_2": "Czujnik ruchu PIR 2 (opcjonalny)",
+          "lights": "Lampy i przekaźniki",
+          "timeout_minutes": "Czas do wyłączenia",
+          "manual_block_timeout_hours": "Czas automatycznego wyłączenia blokady ręcznej",
+          "diagnostics_enabled": "Włącz logi diagnostyczne"
+        }
+      },
+      "reconfigure_timer": {
+        "title": "Edytuj tryb czasowy",
+        "description": "W trybie czasowym pola PIR są ukryte i nie są używane.",
+        "data": {
+          "lights": "Lampy i przekaźniki",
+          "timeout_minutes": "Czas do wyłączenia",
+          "manual_block_timeout_hours": "Czas automatycznego wyłączenia blokady ręcznej",
+          "diagnostics_enabled": "Włącz logi diagnostyczne"
+        }
+      }
+    },
+    "error": {
+      "duplicate_pir": "Drugi PIR musi być inny niż pierwszy.",
+      "at_least_one_light": "Wybierz co najmniej jedną encję oświetlenia lub przełącznika.",
+      "invalid_timeout": "Podaj wartość większą od zera.",
+      "room_name_required": "Podaj nazwę pomieszczenia.",
+      "pir_required_for_motion_mode": "W trybie ruchu wybierz co najmniej PIR 1."
+    },
+    "abort": {
+      "reconfigure_successful": "Konfiguracja została zaktualizowana."
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "motion": "Ruch",
+        "timer": "Czasowy"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Edytuj pomieszczenie",
+        "description": "Zmień nazwę pomieszczenia i tryb pracy.",
+        "data": {
+          "room_name": "Nazwa pomieszczenia",
+          "mode": "Tryb pracy"
+        }
+      },
+      "motion": {
+        "title": "Ustawienia trybu ruchu",
+        "description": "W tym trybie dostępne są pola PIR.",
+        "data": {
+          "pir_1": "Czujnik ruchu PIR 1",
+          "pir_2": "Czujnik ruchu PIR 2 (opcjonalny)",
+          "lights": "Lampy i przekaźniki",
+          "timeout_minutes": "Czas do wyłączenia",
+          "manual_block_timeout_hours": "Czas automatycznego wyłączenia blokady ręcznej",
+          "diagnostics_enabled": "Włącz logi diagnostyczne"
+        }
+      },
+      "timer": {
+        "title": "Ustawienia trybu czasowego",
+        "description": "W trybie czasowym pola PIR są ukryte i nie są używane.",
+        "data": {
+          "lights": "Lampy i przekaźniki",
+          "timeout_minutes": "Czas do wyłączenia",
+          "manual_block_timeout_hours": "Czas automatycznego wyłączenia blokady ręcznej",
+          "diagnostics_enabled": "Włącz logi diagnostyczne"
+        }
+      }
+    },
+    "error": {
+      "duplicate_pir": "Drugi PIR musi być inny niż pierwszy.",
+      "at_least_one_light": "Wybierz co najmniej jedną encję oświetlenia lub przełącznika.",
+      "invalid_timeout": "Podaj wartość większą od zera.",
+      "room_name_required": "Podaj nazwę pomieszczenia.",
+      "pir_required_for_motion_mode": "W trybie ruchu wybierz co najmniej PIR 1."
+    }
+  }
+}

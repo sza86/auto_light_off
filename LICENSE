@@ -1,0 +1,52 @@
+Custom Personal Use License (CPU-L) v1.0
+Copyright (c) 2026 sza86
+All rights reserved.
+
+1. Definitions
+"Software" means the source code, configuration files, documentation, graphics, icons,
+logos and any other files included in this repository.
+"Author" means sza86.
+"Commercial Use" means any use intended for commercial advantage or monetary compensation,
+including sale, resale, paid distribution, bundling in paid offers, paid support tied directly
+to the Software, SaaS, consulting deliverables, marketplace offers, training packages, or
+rebranding for business purposes.
+
+2. Permitted Use
+You may:
+- download, use and run the Software for private, personal and non-commercial purposes,
+- modify the Software for your own private and non-commercial use,
+- share unmodified copies of the Software for non-commercial purposes only, provided that this
+  license and author attribution are included.
+
+3. Restrictions
+Without prior written permission from the Author, you may not:
+- sell the Software,
+- use the Software commercially,
+- offer the Software as part of any paid service or paid product,
+- sublicense the Software,
+- remove or obscure the Author's name, copyright notices or attribution,
+- publish modified versions for sale or for commercial benefit,
+- rebrand, white-label or redistribute the Software under another name for commercial or public
+  distribution,
+- include the Software in any installer, image, package, bundle or repository whose access is paid.
+
+4. Distribution of Modified Versions
+You may create modified versions for your own private and non-commercial use.
+Public distribution of modified versions requires prior written permission from the Author.
+
+5. Ownership
+The Software is licensed, not sold. All copyright and related rights remain with the Author.
+
+6. Warranty
+The Software is provided "AS IS", without warranty of any kind, express or implied, including but
+not limited to merchantability, fitness for a particular purpose and noninfringement.
+
+7. Liability
+In no event shall the Author be liable for any claim, damages or other liability arising from,
+out of or in connection with the Software or the use of the Software.
+
+8. Termination
+Any violation of this license automatically terminates your rights under this license.
+
+9. Contact
+Permission requests should be directed to the repository owner through GitHub.
