@@ -1,14 +1,16 @@
 {
-  "domain": "auto_reports",
-  "name": "Automatyzacja raportów",
+  "domain": "auto_light_off",
+  "name": "Auto Gaszenie Świateł",
   "version": "0.3.5",
-  "documentation": "https://github.com/sza86/auto_reports",
-  "issue_tracker": "https://github.com/sza86/auto_reports/issues",
+  "documentation": "https://github.com/sza86/auto_light_off",
+  "issue_tracker": "https://github.com/sza86/auto_light_off/issues",
+  "config_flow": true,
+  "iot_class": "local_push",
   "codeowners": [
     "@sza86"
   ],
-  "config_flow": true,
-  "integration_type": "service",
-  "iot_class": "local_polling",
-  "requirements": []
+  "requirements": [],
+  "loggers": [
+    "custom_components.auto_light_off"
+  ]
 }

@@ -1,167 +1,126 @@
 {
-  "title": "Auto reports sza86",
+  "title": "Auto Light Off",
   "config": {
     "step": {
       "user": {
-        "title": "Set up integration",
-        "description": "Configure archiving and report schedules.",
+        "title": "Add room",
+        "description": "First choose the room name and operating mode.",
         "data": {
-          "name": "Integration name",
-          "csv_directory": "CSV directory",
-          "retention_months": "CSV retention (months)",
-          "daily_time": "Daily report time",
-          "weekly_time": "Weekly report time",
-          "monthly_time": "Monthly report time",
-          "yearly_time": "Yearly report time",
-          "scan_interval_minutes": "Source refresh interval (minutes)"
+          "room_name": "Room name",
+          "mode": "Operating mode"
+        }
+      },
+      "user_motion": {
+        "title": "Motion mode configuration",
+        "description": "In this mode the integration uses PIR sensors and resets the countdown when motion is detected.",
+        "data": {
+          "pir_1": "PIR motion sensor 1",
+          "pir_2": "PIR motion sensor 2 (optional)",
+          "lights": "Lights and switches",
+          "timeout_minutes": "Turn-off delay",
+          "manual_block_timeout_hours": "Automatic manual-block timeout",
+          "diagnostics_enabled": "Enable diagnostic logging"
+        }
+      },
+      "user_timer": {
+        "title": "Timer mode configuration",
+        "description": "In this mode the countdown starts when the light turns on, without using PIR sensors.",
+        "data": {
+          "lights": "Lights and switches",
+          "timeout_minutes": "Turn-off delay",
+          "manual_block_timeout_hours": "Automatic manual-block timeout",
+          "diagnostics_enabled": "Enable diagnostic logging"
+        }
+      },
+      "reconfigure": {
+        "title": "Edit room",
+        "description": "Change the room name and operating mode.",
+        "data": {
+          "room_name": "Room name",
+          "mode": "Operating mode"
+        }
+      },
+      "reconfigure_motion": {
+        "title": "Edit motion mode",
+        "description": "In this mode PIR fields are available.",
+        "data": {
+          "pir_1": "PIR motion sensor 1",
+          "pir_2": "PIR motion sensor 2 (optional)",
+          "lights": "Lights and switches",
+          "timeout_minutes": "Turn-off delay",
+          "manual_block_timeout_hours": "Automatic manual-block timeout",
+          "diagnostics_enabled": "Enable diagnostic logging"
+        }
+      },
+      "reconfigure_timer": {
+        "title": "Edit timer mode",
+        "description": "In timer mode PIR fields are hidden and unused.",
+        "data": {
+          "lights": "Lights and switches",
+          "timeout_minutes": "Turn-off delay",
+          "manual_block_timeout_hours": "Automatic manual-block timeout",
+          "diagnostics_enabled": "Enable diagnostic logging"
         }
       }
     },
+    "error": {
+      "duplicate_pir": "The second PIR must be different from the first one.",
+      "at_least_one_light": "Select at least one light or switch entity.",
+      "invalid_timeout": "Enter a value greater than zero.",
+      "room_name_required": "Enter a room name.",
+      "pir_required_for_motion_mode": "In motion mode, select at least PIR 1."
+    },
     "abort": {
-      "already_configured": "Integration is already configured"
+      "reconfigure_successful": "Configuration has been updated."
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "motion": "Motion",
+        "timer": "Timer"
+      }
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Integration settings",
-        "menu_options": {
-          "source_menu": "Manage data sources",
-          "notify_menu": "Manage notification recipients",
-          "schedule_settings": "Schedule and archiving"
-        }
-      },
-      "source_menu": {
-        "title": "Data sources",
-        "menu_options": {
-          "add_source": "Add source",
-          "edit_source_select": "Edit source",
-          "reset_source_select": "Reset source history",
-          "remove_source": "Remove source",
-          "init": "Back"
-        }
-      },
-      "notify_menu": {
-        "title": "Notification recipients",
-        "menu_options": {
-          "add_notify": "Add recipient",
-          "remove_notify": "Remove recipient",
-          "init": "Back"
-        }
-      },
-      "schedule_settings": {
-        "title": "Schedule and archiving",
+        "title": "Edit room",
+        "description": "Change the room name and operating mode.",
         "data": {
-          "enable_daily": "Enable daily report",
-          "enable_weekly": "Enable weekly report",
-          "enable_monthly": "Enable monthly report",
-          "enable_yearly": "Enable yearly report",
-          "daily_time": "Daily report time",
-          "weekly_time": "Weekly report time",
-          "monthly_time": "Monthly report time",
-          "yearly_time": "Yearly report time",
-          "csv_directory": "CSV directory",
-          "retention_months": "CSV retention (months)",
-          "scan_interval_minutes": "Source refresh interval (minutes)"
+          "room_name": "Room name",
+          "mode": "Operating mode"
         }
       },
-      "add_source": {
-        "title": "Add source",
+      "motion": {
+        "title": "Motion mode settings",
+        "description": "In this mode PIR fields are available.",
         "data": {
-          "name": "Name",
-          "entity_id": "Source entity",
-          "medium": "Medium",
-          "role": "Role",
-          "unit": "Unit (optional)",
-          "price": "Unit price",
-          "include_in_summary": "Include in summary",
-          "active": "Active",
-          "anomaly_threshold": "Anomaly threshold (0 = disabled)"
+          "pir_1": "PIR motion sensor 1",
+          "pir_2": "PIR motion sensor 2 (optional)",
+          "lights": "Lights and switches",
+          "timeout_minutes": "Turn-off delay",
+          "manual_block_timeout_hours": "Automatic manual-block timeout",
+          "diagnostics_enabled": "Enable diagnostic logging"
         }
       },
-      "remove_source": {
-        "title": "Remove source",
+      "timer": {
+        "title": "Timer mode settings",
+        "description": "In timer mode PIR fields are hidden and unused.",
         "data": {
-          "entity_id": "Source to remove"
-        }
-      },
-      "add_notify": {
-        "title": "Add notification recipient",
-        "data": {
-          "notify_targets": "notify.* service"
-        }
-      },
-      "remove_notify": {
-        "title": "Remove notification recipient",
-        "data": {
-          "notify_targets": "notify.* service"
-        }
-      },
-      "edit_source_select": {
-        "title": "Choose source to edit",
-        "data": {
-          "entity_id": "Source to edit"
-        }
-      },
-      "edit_source": {
-        "title": "Edit source",
-        "description": "Edit source parameters. Entity ID stays unchanged.",
-        "data": {
-          "name": "Name",
-          "medium": "Medium",
-          "role": "Role",
-          "unit": "Unit (optional)",
-          "price": "Unit price",
-          "include_in_summary": "Include in summary",
-          "active": "Active",
-          "anomaly_threshold": "Anomaly threshold (0 = disabled)"
-        }
-      },
-      "abort": {
-        "no_sources": "Brak źródeł do edycji lub usunięcia",
-        "source_history_reset": "Selected source history has been reset",
-        "manager_unavailable": "Integration manager is unavailable. Close the dialog and try again."
-      },
-      "reset_source_select": {
-        "title": "Reset source history",
-        "description": "Clears the stored last valid reading and snapshots only for the selected source. The current valid reading becomes the new starting point.",
-        "data": {
-          "entity_id": "Source to reset"
+          "lights": "Lights and switches",
+          "timeout_minutes": "Turn-off delay",
+          "manual_block_timeout_hours": "Automatic manual-block timeout",
+          "diagnostics_enabled": "Enable diagnostic logging"
         }
       }
     },
     "error": {
-      "source_exists": "This source is already added",
-      "notify_exists": "This recipient is already added"
-    },
-    "abort": {
-      "no_sources": "No sources to edit or remove",
-      "no_notify_targets": "No recipients to remove",
-      "no_notify_services": "No notify.* services available",
-      "source_history_reset": "Selected source history has been reset",
-      "manager_unavailable": "Integration manager is unavailable. Close the dialog and try again."
-    }
-  },
-  "entity": {
-    "sensor": {
-      "status": {
-        "name": "Report status"
-      },
-      "daily_report": {
-        "name": "Daily report"
-      },
-      "weekly_report": {
-        "name": "Weekly report"
-      },
-      "monthly_report": {
-        "name": "Monthly report"
-      },
-      "yearly_report": {
-        "name": "Yearly report"
-      },
-      "database_overview": {
-        "name": "Database overview"
-      }
+      "duplicate_pir": "The second PIR must be different from the first one.",
+      "at_least_one_light": "Select at least one light or switch entity.",
+      "invalid_timeout": "Enter a value greater than zero.",
+      "room_name_required": "Enter a room name.",
+      "pir_required_for_motion_mode": "In motion mode, select at least PIR 1."
     }
   }
 }
