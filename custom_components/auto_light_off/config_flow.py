@@ -1,496 +1,500 @@
-"""Config flow for Auto Gaszenie Świateł."""
+"""Config flow for auto reports."""
 from __future__ import annotations
 
-import uuid
+from copy import deepcopy
 from typing import Any
 
 import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.core import callback
-from homeassistant.data_entry_flow import FlowResult
-from homeassistant.helpers import selector
+from homeassistant.helpers.selector import selector
 
 from .const import (
-    CONF_DIAGNOSTICS_ENABLED,
-    CONF_LIGHTS,
-    CONF_MANUAL_BLOCK_TIMEOUT_HOURS,
-    CONF_MANUAL_BLOCK_TIMEOUT_SECONDS,
-    CONF_MODE,
-    CONF_PIR_1,
-    CONF_PIR_2,
-    CONF_ROOM_ID,
-    CONF_ROOM_NAME,
-    CONF_TIMEOUT_MINUTES,
-    CONF_TIMEOUT_SECONDS,
-    DEFAULT_DIAGNOSTICS_ENABLED,
-    DEFAULT_MANUAL_BLOCK_TIMEOUT_SECONDS,
-    DEFAULT_MODE,
-    DEFAULT_TIMEOUT_SECONDS,
+    CONF_ACTIVE,
+    CONF_ANOMALY_THRESHOLD,
+    CONF_CSV_DIRECTORY,
+    CONF_DAILY_TIME,
+    CONF_ENABLE_DAILY,
+    CONF_ENABLE_MONTHLY,
+    CONF_ENABLE_WEEKLY,
+    CONF_ENABLE_YEARLY,
+    CONF_ENTITY_ID,
+    CONF_INCLUDE_IN_SUMMARY,
+    CONF_MEDIUM,
+    CONF_MONTHLY_TIME,
+    CONF_NAME,
+    CONF_NOTIFY_TARGETS,
+    CONF_PRICE,
+    CONF_RETENTION_MONTHS,
+    CONF_ROLE,
+    CONF_SCAN_INTERVAL_MINUTES,
+    CONF_SOURCES,
+    CONF_UNIT,
+    CONF_WEEKLY_TIME,
+    CONF_YEARLY_TIME,
+    DEFAULT_CSV_DIRECTORY,
+    DEFAULT_DAILY_TIME,
+    DEFAULT_MONTHLY_TIME,
+    DEFAULT_NAME,
+    DEFAULT_RETENTION_MONTHS,
+    DEFAULT_SCAN_INTERVAL_MINUTES,
+    DEFAULT_WEEKLY_TIME,
+    DEFAULT_YEARLY_TIME,
     DOMAIN,
-    MODE_MOTION,
-    MODE_TIMER,
+    MEDIA,
+    ROLES,
 )
 
+MENU_SOURCE = "source_menu"
+MENU_NOTIFY = "notify_menu"
+MENU_SCHEDULE = "schedule_settings"
+STEP_ADD_SOURCE = "add_source"
+STEP_REMOVE_SOURCE = "remove_source"
+STEP_EDIT_SOURCE_SELECT = "edit_source_select"
+STEP_EDIT_SOURCE = "edit_source"
+STEP_RESET_SOURCE_SELECT = "reset_source_select"
+STEP_ADD_NOTIFY = "add_notify"
+STEP_REMOVE_NOTIFY = "remove_notify"
 
-class AutoLightOffConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handle a config flow for Auto Gaszenie Świateł."""
+
+class AutoReportsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+    """Handle config flow."""
 
     VERSION = 1
+    MINOR_VERSION = 0
 
-    def __init__(self) -> None:
-        self._base_input: dict[str, Any] = {}
-        self._config_entry = None
-
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Collect the shared fields first."""
+    async def async_step_user(self, user_input: dict[str, Any] | None = None):
         errors: dict[str, str] = {}
-
         if user_input is not None:
-            room_name = user_input.get(CONF_ROOM_NAME, "").strip()
-            if not room_name:
-                errors[CONF_ROOM_NAME] = "room_name_required"
-            else:
-                self._base_input = {
-                    CONF_ROOM_NAME: room_name,
-                    CONF_MODE: user_input.get(CONF_MODE, DEFAULT_MODE),
-                }
-                if self._base_input[CONF_MODE] == MODE_TIMER:
-                    return await self.async_step_user_timer()
-                return await self.async_step_user_motion()
+            await self.async_set_unique_id(DOMAIN)
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(
+                title=user_input[CONF_NAME],
+                data={
+                    CONF_NAME: user_input[CONF_NAME],
+                    CONF_CSV_DIRECTORY: user_input[CONF_CSV_DIRECTORY],
+                    CONF_RETENTION_MONTHS: user_input[CONF_RETENTION_MONTHS],
+                    CONF_DAILY_TIME: user_input[CONF_DAILY_TIME],
+                    CONF_WEEKLY_TIME: user_input[CONF_WEEKLY_TIME],
+                    CONF_MONTHLY_TIME: user_input[CONF_MONTHLY_TIME],
+                    CONF_YEARLY_TIME: user_input[CONF_YEARLY_TIME],
+                    CONF_SCAN_INTERVAL_MINUTES: user_input[CONF_SCAN_INTERVAL_MINUTES],
+                },
+            )
 
-        defaults = {
-            CONF_ROOM_NAME: self._base_input.get(CONF_ROOM_NAME, ""),
-            CONF_MODE: self._base_input.get(CONF_MODE, DEFAULT_MODE),
-        }
-        schema = self.add_suggested_values_to_schema(_build_base_schema(), user_input or defaults)
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME, default=DEFAULT_NAME): str,
+                vol.Required(CONF_CSV_DIRECTORY, default=DEFAULT_CSV_DIRECTORY): str,
+                vol.Required(CONF_RETENTION_MONTHS, default=DEFAULT_RETENTION_MONTHS): selector(
+                    {"number": {"min": 12, "max": 120, "step": 1, "mode": "box"}}
+                ),
+                vol.Required(CONF_SCAN_INTERVAL_MINUTES, default=DEFAULT_SCAN_INTERVAL_MINUTES): selector(
+                    {"number": {"min": 1, "max": 240, "step": 1, "mode": "box"}}
+                ),
+                vol.Required(CONF_DAILY_TIME, default=DEFAULT_DAILY_TIME): selector({"time": {}}),
+                vol.Required(CONF_WEEKLY_TIME, default=DEFAULT_WEEKLY_TIME): selector({"time": {}}),
+                vol.Required(CONF_MONTHLY_TIME, default=DEFAULT_MONTHLY_TIME): selector({"time": {}}),
+                vol.Required(CONF_YEARLY_TIME, default=DEFAULT_YEARLY_TIME): selector({"time": {}}),
+            }
+        )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
-
-    async def async_step_user_motion(
-        self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
-        """Handle details for motion mode."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            errors = _validate_motion_details(user_input)
-            if not errors:
-                data = {
-                    CONF_ROOM_ID: uuid.uuid4().hex,
-                    CONF_ROOM_NAME: self._base_input[CONF_ROOM_NAME],
-                    CONF_MODE: MODE_MOTION,
-                    CONF_PIR_1: user_input[CONF_PIR_1],
-                    CONF_PIR_2: user_input.get(CONF_PIR_2),
-                    CONF_LIGHTS: user_input[CONF_LIGHTS],
-                    CONF_TIMEOUT_SECONDS: int(user_input[CONF_TIMEOUT_MINUTES]) * 60,
-                    CONF_MANUAL_BLOCK_TIMEOUT_SECONDS: int(user_input[CONF_MANUAL_BLOCK_TIMEOUT_HOURS]) * 3600,
-                    CONF_DIAGNOSTICS_ENABLED: user_input[CONF_DIAGNOSTICS_ENABLED],
-                }
-                return self.async_create_entry(title=self._base_input[CONF_ROOM_NAME], data=_clean_entry_data(data))
-
-        defaults = {
-            CONF_TIMEOUT_MINUTES: DEFAULT_TIMEOUT_SECONDS // 60,
-            CONF_MANUAL_BLOCK_TIMEOUT_HOURS: DEFAULT_MANUAL_BLOCK_TIMEOUT_SECONDS // 3600,
-            CONF_DIAGNOSTICS_ENABLED: DEFAULT_DIAGNOSTICS_ENABLED,
-        }
-        schema = self.add_suggested_values_to_schema(_build_motion_schema(), user_input or defaults)
-        return self.async_show_form(step_id="user_motion", data_schema=schema, errors=errors)
-
-    async def async_step_user_timer(
-        self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
-        """Handle details for timer mode."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            errors = _validate_timer_details(user_input)
-            if not errors:
-                data = {
-                    CONF_ROOM_ID: uuid.uuid4().hex,
-                    CONF_ROOM_NAME: self._base_input[CONF_ROOM_NAME],
-                    CONF_MODE: MODE_TIMER,
-                    CONF_PIR_1: None,
-                    CONF_PIR_2: None,
-                    CONF_LIGHTS: user_input[CONF_LIGHTS],
-                    CONF_TIMEOUT_SECONDS: int(user_input[CONF_TIMEOUT_MINUTES]) * 60,
-                    CONF_MANUAL_BLOCK_TIMEOUT_SECONDS: int(user_input[CONF_MANUAL_BLOCK_TIMEOUT_HOURS]) * 3600,
-                    CONF_DIAGNOSTICS_ENABLED: user_input[CONF_DIAGNOSTICS_ENABLED],
-                }
-                return self.async_create_entry(title=self._base_input[CONF_ROOM_NAME], data=_clean_entry_data(data))
-
-        defaults = {
-            CONF_TIMEOUT_MINUTES: DEFAULT_TIMEOUT_SECONDS // 60,
-            CONF_MANUAL_BLOCK_TIMEOUT_HOURS: DEFAULT_MANUAL_BLOCK_TIMEOUT_SECONDS // 3600,
-            CONF_DIAGNOSTICS_ENABLED: DEFAULT_DIAGNOSTICS_ENABLED,
-        }
-        schema = self.add_suggested_values_to_schema(_build_timer_schema(), user_input or defaults)
-        return self.async_show_form(step_id="user_timer", data_schema=schema, errors=errors)
-
-    async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
-        """Select name and mode before showing mode-specific settings."""
-        self._config_entry = self._get_reconfigure_entry()
-        errors: dict[str, str] = {}
-
-        if user_input is not None:
-            room_name = user_input.get(CONF_ROOM_NAME, "").strip()
-            if not room_name:
-                errors[CONF_ROOM_NAME] = "room_name_required"
-            else:
-                self._base_input = {
-                    CONF_ROOM_NAME: room_name,
-                    CONF_MODE: user_input.get(CONF_MODE, DEFAULT_MODE),
-                }
-                if self._base_input[CONF_MODE] == MODE_TIMER:
-                    return await self.async_step_reconfigure_timer()
-                return await self.async_step_reconfigure_motion()
-
-        defaults = {
-            CONF_ROOM_NAME: self._config_entry.data.get(CONF_ROOM_NAME, ""),
-            CONF_MODE: self._config_entry.data.get(CONF_MODE, DEFAULT_MODE),
-        }
-        schema = self.add_suggested_values_to_schema(_build_base_schema(), user_input or defaults)
-        return self.async_show_form(step_id="reconfigure", data_schema=schema, errors=errors)
-
-    async def async_step_reconfigure_motion(
-        self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
-        """Edit details for motion mode."""
-        config_entry = self._config_entry or self._get_reconfigure_entry()
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            errors = _validate_motion_details(user_input)
-            if not errors:
-                updates = {
-                    CONF_ROOM_NAME: self._base_input[CONF_ROOM_NAME],
-                    CONF_MODE: MODE_MOTION,
-                    CONF_PIR_1: user_input[CONF_PIR_1],
-                    CONF_PIR_2: user_input.get(CONF_PIR_2),
-                    CONF_LIGHTS: user_input[CONF_LIGHTS],
-                    CONF_TIMEOUT_SECONDS: int(user_input[CONF_TIMEOUT_MINUTES]) * 60,
-                    CONF_MANUAL_BLOCK_TIMEOUT_SECONDS: int(user_input[CONF_MANUAL_BLOCK_TIMEOUT_HOURS]) * 3600,
-                    CONF_DIAGNOSTICS_ENABLED: user_input[CONF_DIAGNOSTICS_ENABLED],
-                }
-                self.hass.config_entries.async_update_entry(
-                    config_entry,
-                    title=self._base_input[CONF_ROOM_NAME],
-                )
-                return self.async_update_reload_and_abort(
-                    config_entry,
-                    data_updates=_clean_entry_data(updates),
-                )
-
-        defaults = _entry_defaults_for_motion(config_entry)
-        schema = self.add_suggested_values_to_schema(_build_motion_schema(), user_input or defaults)
-        return self.async_show_form(step_id="reconfigure_motion", data_schema=schema, errors=errors)
-
-    async def async_step_reconfigure_timer(
-        self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
-        """Edit details for timer mode."""
-        config_entry = self._config_entry or self._get_reconfigure_entry()
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            errors = _validate_timer_details(user_input)
-            if not errors:
-                updates = {
-                    CONF_ROOM_NAME: self._base_input[CONF_ROOM_NAME],
-                    CONF_MODE: MODE_TIMER,
-                    CONF_PIR_1: None,
-                    CONF_PIR_2: None,
-                    CONF_LIGHTS: user_input[CONF_LIGHTS],
-                    CONF_TIMEOUT_SECONDS: int(user_input[CONF_TIMEOUT_MINUTES]) * 60,
-                    CONF_MANUAL_BLOCK_TIMEOUT_SECONDS: int(user_input[CONF_MANUAL_BLOCK_TIMEOUT_HOURS]) * 3600,
-                    CONF_DIAGNOSTICS_ENABLED: user_input[CONF_DIAGNOSTICS_ENABLED],
-                }
-                self.hass.config_entries.async_update_entry(
-                    config_entry,
-                    title=self._base_input[CONF_ROOM_NAME],
-                )
-                return self.async_update_reload_and_abort(
-                    config_entry,
-                    data_updates=_clean_entry_data(updates),
-                )
-
-        defaults = _entry_defaults_for_timer(config_entry)
-        schema = self.add_suggested_values_to_schema(_build_timer_schema(), user_input or defaults)
-        return self.async_show_form(step_id="reconfigure_timer", data_schema=schema, errors=errors)
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry):
-        """Return the options flow handler."""
-        return AutoLightOffOptionsFlow()
+    def async_get_options_flow(config_entry: config_entries.ConfigEntry):
+        return AutoReportsOptionsFlow()
 
 
-class AutoLightOffOptionsFlow(config_entries.OptionsFlow):
-    """Options flow used by the gear icon in the integrations UI."""
+class AutoReportsOptionsFlow(config_entries.OptionsFlow):
+    """Handle options flow for sources and notifications."""
 
     def __init__(self) -> None:
-        self._base_input: dict[str, Any] = {}
+        """Initialize the options flow."""
+        self.options: dict[str, Any] | None = None
+        self._edited_source_entity_id: str | None = None
 
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Select name and mode before showing mode-specific settings."""
-        errors: dict[str, str] = {}
+    def _ensure_options(self) -> None:
+        """Populate editable options from the config entry."""
+        if self.options is not None:
+            return
 
-        if user_input is not None:
-            room_name = user_input.get(CONF_ROOM_NAME, "").strip()
-            if not room_name:
-                errors[CONF_ROOM_NAME] = "room_name_required"
-            else:
-                self._base_input = {
-                    CONF_ROOM_NAME: room_name,
-                    CONF_MODE: user_input.get(
-                        CONF_MODE,
-                        self.config_entry.data.get(CONF_MODE, DEFAULT_MODE),
-                    ),
-                }
-                if self._base_input[CONF_MODE] == MODE_TIMER:
-                    return await self.async_step_timer()
-                return await self.async_step_motion()
-
-        defaults = {
-            CONF_ROOM_NAME: self.config_entry.data.get(CONF_ROOM_NAME, ""),
-            CONF_MODE: self.config_entry.data.get(CONF_MODE, DEFAULT_MODE),
-        }
-        schema = self.add_suggested_values_to_schema(_build_base_schema(), user_input or defaults)
-        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
-
-    async def async_step_motion(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Edit an entry in motion mode from the options dialog."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            errors = _validate_motion_details(user_input)
-            if not errors:
-                await self._async_save_updates(
-                    {
-                        CONF_ROOM_NAME: self._base_input[CONF_ROOM_NAME],
-                        CONF_MODE: MODE_MOTION,
-                        CONF_PIR_1: user_input[CONF_PIR_1],
-                        CONF_PIR_2: user_input.get(CONF_PIR_2),
-                        CONF_LIGHTS: user_input[CONF_LIGHTS],
-                        CONF_TIMEOUT_SECONDS: int(user_input[CONF_TIMEOUT_MINUTES]) * 60,
-                        CONF_MANUAL_BLOCK_TIMEOUT_SECONDS: int(user_input[CONF_MANUAL_BLOCK_TIMEOUT_HOURS]) * 3600,
-                        CONF_DIAGNOSTICS_ENABLED: user_input[CONF_DIAGNOSTICS_ENABLED],
-                    }
-                )
-                return self.async_create_entry(title="", data={})
-
-        defaults = _entry_defaults_for_motion(self.config_entry)
-        schema = self.add_suggested_values_to_schema(_build_motion_schema(), user_input or defaults)
-        return self.async_show_form(step_id="motion", data_schema=schema, errors=errors)
-
-    async def async_step_timer(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Edit an entry in timer mode from the options dialog."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            errors = _validate_timer_details(user_input)
-            if not errors:
-                await self._async_save_updates(
-                    {
-                        CONF_ROOM_NAME: self._base_input[CONF_ROOM_NAME],
-                        CONF_MODE: MODE_TIMER,
-                        CONF_PIR_1: None,
-                        CONF_PIR_2: None,
-                        CONF_LIGHTS: user_input[CONF_LIGHTS],
-                        CONF_TIMEOUT_SECONDS: int(user_input[CONF_TIMEOUT_MINUTES]) * 60,
-                        CONF_MANUAL_BLOCK_TIMEOUT_SECONDS: int(user_input[CONF_MANUAL_BLOCK_TIMEOUT_HOURS]) * 3600,
-                        CONF_DIAGNOSTICS_ENABLED: user_input[CONF_DIAGNOSTICS_ENABLED],
-                    }
-                )
-                return self.async_create_entry(title="", data={})
-
-        defaults = _entry_defaults_for_timer(self.config_entry)
-        schema = self.add_suggested_values_to_schema(_build_timer_schema(), user_input or defaults)
-        return self.async_show_form(step_id="timer", data_schema=schema, errors=errors)
-
-    async def _async_save_updates(self, updates: dict[str, Any]) -> None:
-        """Persist entry changes and reload the integration."""
-        current_data = dict(self.config_entry.data)
-        current_data.update(_clean_entry_data(updates))
-
-        self.hass.config_entries.async_update_entry(
-            self.config_entry,
-            title=self._base_input[CONF_ROOM_NAME],
-            data=current_data,
+        config_entry = self.config_entry
+        self.options = deepcopy(dict(config_entry.options))
+        self.options.setdefault(CONF_SOURCES, [])
+        self.options.setdefault(CONF_NOTIFY_TARGETS, [])
+        self.options.setdefault(CONF_ENABLE_DAILY, True)
+        self.options.setdefault(CONF_ENABLE_WEEKLY, True)
+        self.options.setdefault(CONF_ENABLE_MONTHLY, True)
+        self.options.setdefault(CONF_ENABLE_YEARLY, True)
+        self.options.setdefault(
+            CONF_RETENTION_MONTHS,
+            config_entry.data.get(CONF_RETENTION_MONTHS, DEFAULT_RETENTION_MONTHS),
         )
-        await self.hass.config_entries.async_reload(self.config_entry.entry_id)
+        self.options.setdefault(
+            CONF_CSV_DIRECTORY,
+            config_entry.data.get(CONF_CSV_DIRECTORY, DEFAULT_CSV_DIRECTORY),
+        )
+        self.options.setdefault(
+            CONF_SCAN_INTERVAL_MINUTES,
+            config_entry.data.get(CONF_SCAN_INTERVAL_MINUTES, DEFAULT_SCAN_INTERVAL_MINUTES),
+        )
+        self.options.setdefault(
+            CONF_DAILY_TIME, config_entry.data.get(CONF_DAILY_TIME, DEFAULT_DAILY_TIME)
+        )
+        self.options.setdefault(
+            CONF_WEEKLY_TIME, config_entry.data.get(CONF_WEEKLY_TIME, DEFAULT_WEEKLY_TIME)
+        )
+        self.options.setdefault(
+            CONF_MONTHLY_TIME, config_entry.data.get(CONF_MONTHLY_TIME, DEFAULT_MONTHLY_TIME)
+        )
+        self.options.setdefault(
+            CONF_YEARLY_TIME, config_entry.data.get(CONF_YEARLY_TIME, DEFAULT_YEARLY_TIME)
+        )
 
+    async def async_step_init(self, user_input: dict[str, Any] | None = None):
+        self._ensure_options()
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=[MENU_SOURCE, MENU_NOTIFY, MENU_SCHEDULE],
+        )
 
-def _clean_entry_data(data: dict[str, Any]) -> dict[str, Any]:
-    """Remove keys with None values from stored entry data."""
-    return {key: value for key, value in data.items() if value is not None}
+    async def async_step_source_menu(self, user_input: dict[str, Any] | None = None):
+        self._ensure_options()
+        return self.async_show_menu(
+            step_id=MENU_SOURCE,
+            menu_options=[STEP_ADD_SOURCE, STEP_EDIT_SOURCE_SELECT, STEP_RESET_SOURCE_SELECT, STEP_REMOVE_SOURCE, "init"],
+        )
 
+    async def async_step_edit_source_select(self, user_input: dict[str, Any] | None = None):
+        self._ensure_options()
+        sources = self.options.get(CONF_SOURCES, [])
+        if not sources:
+            return self.async_abort(reason="no_sources")
 
-def _entry_defaults_for_motion(config_entry) -> dict[str, Any]:
-    """Return defaults for motion mode forms."""
-    return {
-        CONF_PIR_1: config_entry.data.get(CONF_PIR_1),
-        CONF_PIR_2: config_entry.data.get(CONF_PIR_2),
-        CONF_LIGHTS: config_entry.data.get(CONF_LIGHTS, []),
-        CONF_TIMEOUT_MINUTES: int(
-            config_entry.data.get(CONF_TIMEOUT_SECONDS, DEFAULT_TIMEOUT_SECONDS) / 60
-        ),
-        CONF_MANUAL_BLOCK_TIMEOUT_HOURS: int(
-            config_entry.data.get(
-                CONF_MANUAL_BLOCK_TIMEOUT_SECONDS,
-                DEFAULT_MANUAL_BLOCK_TIMEOUT_SECONDS,
-            )
-            / 3600
-        ),
-        CONF_DIAGNOSTICS_ENABLED: config_entry.data.get(
-            CONF_DIAGNOSTICS_ENABLED,
-            DEFAULT_DIAGNOSTICS_ENABLED,
-        ),
-    }
+        if user_input is not None:
+            self._edited_source_entity_id = user_input[CONF_ENTITY_ID]
+            return await self.async_step_edit_source()
 
-
-def _entry_defaults_for_timer(config_entry) -> dict[str, Any]:
-    """Return defaults for timer mode forms."""
-    return {
-        CONF_LIGHTS: config_entry.data.get(CONF_LIGHTS, []),
-        CONF_TIMEOUT_MINUTES: int(
-            config_entry.data.get(CONF_TIMEOUT_SECONDS, DEFAULT_TIMEOUT_SECONDS) / 60
-        ),
-        CONF_MANUAL_BLOCK_TIMEOUT_HOURS: int(
-            config_entry.data.get(
-                CONF_MANUAL_BLOCK_TIMEOUT_SECONDS,
-                DEFAULT_MANUAL_BLOCK_TIMEOUT_SECONDS,
-            )
-            / 3600
-        ),
-        CONF_DIAGNOSTICS_ENABLED: config_entry.data.get(
-            CONF_DIAGNOSTICS_ENABLED,
-            DEFAULT_DIAGNOSTICS_ENABLED,
-        ),
-    }
-
-
-def _build_base_schema() -> vol.Schema:
-    return vol.Schema(
-        {
-            vol.Required(CONF_ROOM_NAME): str,
-            vol.Required(CONF_MODE): selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=[
-                        selector.SelectOptionDict(value=MODE_MOTION, label="Ruch"),
-                        selector.SelectOptionDict(value=MODE_TIMER, label="Czasowy"),
-                    ],
-                    mode=selector.SelectSelectorMode.DROPDOWN,
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_ENTITY_ID): selector(
+                    {
+                        "select": {
+                            "options": [
+                                {
+                                    "value": item[CONF_ENTITY_ID],
+                                    "label": f"{item[CONF_NAME]} ({item[CONF_ENTITY_ID]})",
+                                }
+                                for item in sources
+                            ]
+                        }
+                    }
                 )
-            ),
-        }
-    )
+            }
+        )
+        return self.async_show_form(step_id=STEP_EDIT_SOURCE_SELECT, data_schema=schema)
 
+    async def async_step_edit_source(self, user_input: dict[str, Any] | None = None):
+        self._ensure_options()
+        if not self._edited_source_entity_id:
+            return await self.async_step_edit_source_select()
 
-def _build_motion_schema() -> vol.Schema:
-    return vol.Schema(
-        {
-            vol.Required(CONF_PIR_1): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="binary_sensor")
-            ),
-            vol.Optional(CONF_PIR_2): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="binary_sensor")
-            ),
-            vol.Required(CONF_LIGHTS): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain=["light", "switch"], multiple=True)
-            ),
-            vol.Required(
-                CONF_TIMEOUT_MINUTES,
-                default=DEFAULT_TIMEOUT_SECONDS // 60,
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=1,
-                    max=1440,
-                    mode=selector.NumberSelectorMode.BOX,
-                    unit_of_measurement="min",
+        sources = self.options.get(CONF_SOURCES, [])
+        source = next(
+            (item for item in sources if item[CONF_ENTITY_ID] == self._edited_source_entity_id),
+            None,
+        )
+        if source is None:
+            self._edited_source_entity_id = None
+            return self.async_abort(reason="no_sources")
+
+        if user_input is not None:
+            source.update(user_input)
+            self._edited_source_entity_id = None
+            return self.async_create_entry(data=self.options)
+
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME, default=source.get(CONF_NAME, "")): selector({"text": {}}),
+                vol.Required(CONF_MEDIUM, default=source.get(CONF_MEDIUM, MEDIA[0])): selector(
+                    {
+                        "select": {
+                            "options": [
+                                {"value": item, "label": item.capitalize()} for item in MEDIA
+                            ],
+                            "mode": "dropdown",
+                        }
+                    }
+                ),
+                vol.Required(CONF_ROLE, default=source.get(CONF_ROLE, ROLES[0])): selector(
+                    {
+                        "select": {
+                            "options": [
+                                {"value": item, "label": item.capitalize()} for item in ROLES
+                            ],
+                            "mode": "dropdown",
+                        }
+                    }
+                ),
+                vol.Optional(CONF_UNIT, default=source.get(CONF_UNIT, "")): selector({"text": {}}),
+                vol.Optional(CONF_PRICE, default=source.get(CONF_PRICE, 0)): selector(
+                    {"number": {"min": 0, "max": 999999999, "step": "any", "mode": "box"}}
+                ),
+                vol.Required(
+                    CONF_INCLUDE_IN_SUMMARY,
+                    default=source.get(CONF_INCLUDE_IN_SUMMARY, True),
+                ): selector({"boolean": {}}),
+                vol.Required(CONF_ACTIVE, default=source.get(CONF_ACTIVE, True)): selector({"boolean": {}}),
+                vol.Optional(
+                    CONF_ANOMALY_THRESHOLD,
+                    default=source.get(CONF_ANOMALY_THRESHOLD, 0),
+                ): selector(
+                    {
+                        "number": {
+                            "min": 0,
+                            "max": 999999999,
+                            "step": "any",
+                            "mode": "box",
+                        }
+                    }
+                ),
+            }
+        )
+        return self.async_show_form(step_id=STEP_EDIT_SOURCE, data_schema=schema)
+
+    async def async_step_reset_source_select(self, user_input: dict[str, Any] | None = None):
+        self._ensure_options()
+        sources = self.options.get(CONF_SOURCES, [])
+        if not sources:
+            return self.async_abort(reason="no_sources")
+
+        if user_input is not None:
+            selected = user_input[CONF_ENTITY_ID]
+            manager = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
+            if manager is None:
+                return self.async_abort(reason="manager_unavailable")
+            await manager.async_reset_source_history(selected)
+            return self.async_abort(reason="source_history_reset")
+
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_ENTITY_ID): selector(
+                    {
+                        "select": {
+                            "options": [
+                                {
+                                    "value": item[CONF_ENTITY_ID],
+                                    "label": f"{item[CONF_NAME]} ({item[CONF_ENTITY_ID]})",
+                                }
+                                for item in sources
+                            ]
+                        }
+                    }
                 )
-            ),
-            vol.Required(
-                CONF_MANUAL_BLOCK_TIMEOUT_HOURS,
-                default=DEFAULT_MANUAL_BLOCK_TIMEOUT_SECONDS // 3600,
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=1,
-                    max=168,
-                    mode=selector.NumberSelectorMode.BOX,
-                    unit_of_measurement="h",
+            }
+        )
+        return self.async_show_form(step_id=STEP_RESET_SOURCE_SELECT, data_schema=schema)
+
+    async def async_step_notify_menu(self, user_input: dict[str, Any] | None = None):
+        self._ensure_options()
+        return self.async_show_menu(
+            step_id=MENU_NOTIFY,
+            menu_options=[STEP_ADD_NOTIFY, STEP_REMOVE_NOTIFY, "init"],
+        )
+
+    async def async_step_schedule_settings(self, user_input: dict[str, Any] | None = None):
+        self._ensure_options()
+        if user_input is not None:
+            self.options.update(user_input)
+            return self.async_create_entry(data=self.options)
+
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_ENABLE_DAILY, default=self.options[CONF_ENABLE_DAILY]): bool,
+                vol.Required(CONF_ENABLE_WEEKLY, default=self.options[CONF_ENABLE_WEEKLY]): bool,
+                vol.Required(CONF_ENABLE_MONTHLY, default=self.options[CONF_ENABLE_MONTHLY]): bool,
+                vol.Required(CONF_ENABLE_YEARLY, default=self.options[CONF_ENABLE_YEARLY]): bool,
+                vol.Required(
+                    CONF_SCAN_INTERVAL_MINUTES,
+                    default=self.options[CONF_SCAN_INTERVAL_MINUTES],
+                ): selector({"number": {"min": 1, "max": 240, "step": 1, "mode": "box"}}),
+                vol.Required(CONF_DAILY_TIME, default=self.options[CONF_DAILY_TIME]): selector({"time": {}}),
+                vol.Required(CONF_WEEKLY_TIME, default=self.options[CONF_WEEKLY_TIME]): selector({"time": {}}),
+                vol.Required(CONF_MONTHLY_TIME, default=self.options[CONF_MONTHLY_TIME]): selector({"time": {}}),
+                vol.Required(CONF_YEARLY_TIME, default=self.options[CONF_YEARLY_TIME]): selector({"time": {}}),
+                vol.Required(CONF_CSV_DIRECTORY, default=self.options[CONF_CSV_DIRECTORY]): str,
+                vol.Required(CONF_RETENTION_MONTHS, default=self.options[CONF_RETENTION_MONTHS]): selector(
+                    {"number": {"min": 12, "max": 120, "step": 1, "mode": "box"}}
+                ),
+            }
+        )
+        return self.async_show_form(step_id=MENU_SCHEDULE, data_schema=schema)
+
+    async def async_step_add_source(self, user_input: dict[str, Any] | None = None):
+        self._ensure_options()
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            existing_entities = {item[CONF_ENTITY_ID] for item in self.options[CONF_SOURCES]}
+            if user_input[CONF_ENTITY_ID] in existing_entities:
+                errors[CONF_ENTITY_ID] = "source_exists"
+            else:
+                source = dict(user_input)
+                self.options[CONF_SOURCES].append(source)
+                return self.async_create_entry(data=self.options)
+
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME): selector({"text": {}}),
+                vol.Required(CONF_ENTITY_ID): selector(
+                    {
+                        "entity": {
+                            "filter": [
+                                {
+                                    "domain": ["sensor", "input_number"],
+                                }
+                            ]
+                        }
+                    }
+                ),
+                vol.Required(CONF_MEDIUM, default=MEDIA[0]): selector(
+                    {
+                        "select": {
+                            "options": [
+                                {"value": item, "label": item.capitalize()} for item in MEDIA
+                            ],
+                            "mode": "dropdown",
+                        }
+                    }
+                ),
+                vol.Required(CONF_ROLE, default=ROLES[0]): selector(
+                    {
+                        "select": {
+                            "options": [
+                                {"value": item, "label": item.capitalize()} for item in ROLES
+                            ],
+                            "mode": "dropdown",
+                        }
+                    }
+                ),
+                vol.Optional(CONF_UNIT, default=""): selector({"text": {}}),
+                vol.Optional(CONF_PRICE, default=0): selector(
+                    {
+                        "number": {
+                            "min": 0,
+                            "max": 999999,
+                            "step": "any",
+                            "mode": "box",
+                        }
+                    }
+                ),
+                vol.Required(CONF_INCLUDE_IN_SUMMARY, default=True): selector({"boolean": {}}),
+                vol.Required(CONF_ACTIVE, default=True): selector({"boolean": {}}),
+                vol.Optional(CONF_ANOMALY_THRESHOLD, default=0): selector(
+                    {
+                        "number": {
+                            "min": 0,
+                            "max": 999999999,
+                            "step": "any",
+                            "mode": "box",
+                        }
+                    }
+                ),
+            }
+        )
+
+        return self.async_show_form(
+            step_id=STEP_ADD_SOURCE,
+            data_schema=schema,
+            errors=errors,
+        )
+
+    async def async_step_remove_source(self, user_input: dict[str, Any] | None = None):
+        self._ensure_options()
+        sources = self.options.get(CONF_SOURCES, [])
+        if not sources:
+            return self.async_abort(reason="no_sources")
+
+        if user_input is not None:
+            selected = user_input[CONF_ENTITY_ID]
+            self.options[CONF_SOURCES] = [
+                item for item in sources if item[CONF_ENTITY_ID] != selected
+            ]
+            return self.async_create_entry(data=self.options)
+
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_ENTITY_ID): selector(
+                    {
+                        "select": {
+                            "options": [
+                                {
+                                    "value": item[CONF_ENTITY_ID],
+                                    "label": f"{item[CONF_NAME]} ({item[CONF_ENTITY_ID]})",
+                                }
+                                for item in sources
+                            ]
+                        }
+                    }
                 )
-            ),
-            vol.Required(
-                CONF_DIAGNOSTICS_ENABLED,
-                default=DEFAULT_DIAGNOSTICS_ENABLED,
-            ): selector.BooleanSelector(),
-        }
-    )
+            }
+        )
+        return self.async_show_form(step_id=STEP_REMOVE_SOURCE, data_schema=schema)
 
+    async def async_step_add_notify(self, user_input: dict[str, Any] | None = None):
+        self._ensure_options()
+        errors: dict[str, str] = {}
+        targets = self._notify_services()
+        if not targets:
+            return self.async_abort(reason="no_notify_services")
 
-def _build_timer_schema() -> vol.Schema:
-    return vol.Schema(
-        {
-            vol.Required(CONF_LIGHTS): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain=["light", "switch"], multiple=True)
-            ),
-            vol.Required(
-                CONF_TIMEOUT_MINUTES,
-                default=DEFAULT_TIMEOUT_SECONDS // 60,
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=1,
-                    max=1440,
-                    mode=selector.NumberSelectorMode.BOX,
-                    unit_of_measurement="min",
+        if user_input is not None:
+            target = user_input[CONF_NOTIFY_TARGETS]
+            if target in self.options[CONF_NOTIFY_TARGETS]:
+                errors[CONF_NOTIFY_TARGETS] = "notify_exists"
+            else:
+                self.options[CONF_NOTIFY_TARGETS].append(target)
+                return self.async_create_entry(data=self.options)
+
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NOTIFY_TARGETS): selector(
+                    {
+                        "select": {
+                            "options": [{"value": item, "label": item} for item in targets]
+                        }
+                    }
                 )
-            ),
-            vol.Required(
-                CONF_MANUAL_BLOCK_TIMEOUT_HOURS,
-                default=DEFAULT_MANUAL_BLOCK_TIMEOUT_SECONDS // 3600,
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=1,
-                    max=168,
-                    mode=selector.NumberSelectorMode.BOX,
-                    unit_of_measurement="h",
+            }
+        )
+        return self.async_show_form(step_id=STEP_ADD_NOTIFY, data_schema=schema, errors=errors)
+
+    async def async_step_remove_notify(self, user_input: dict[str, Any] | None = None):
+        self._ensure_options()
+        targets = self.options.get(CONF_NOTIFY_TARGETS, [])
+        if not targets:
+            return self.async_abort(reason="no_notify_targets")
+
+        if user_input is not None:
+            selected = user_input[CONF_NOTIFY_TARGETS]
+            self.options[CONF_NOTIFY_TARGETS] = [item for item in targets if item != selected]
+            return self.async_create_entry(data=self.options)
+
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NOTIFY_TARGETS): selector(
+                    {
+                        "select": {
+                            "options": [{"value": item, "label": item} for item in targets]
+                        }
+                    }
                 )
-            ),
-            vol.Required(
-                CONF_DIAGNOSTICS_ENABLED,
-                default=DEFAULT_DIAGNOSTICS_ENABLED,
-            ): selector.BooleanSelector(),
-        }
-    )
+            }
+        )
+        return self.async_show_form(step_id=STEP_REMOVE_NOTIFY, data_schema=schema)
 
-
-def _validate_motion_details(user_input: dict[str, Any]) -> dict[str, str]:
-    errors: dict[str, str] = {}
-    pir_1 = user_input.get(CONF_PIR_1)
-    pir_2 = user_input.get(CONF_PIR_2)
-    lights = user_input.get(CONF_LIGHTS, [])
-    timeout_minutes = user_input.get(CONF_TIMEOUT_MINUTES, 0)
-    manual_block_hours = user_input.get(CONF_MANUAL_BLOCK_TIMEOUT_HOURS, 0)
-
-    if not pir_1:
-        errors[CONF_PIR_1] = "pir_required_for_motion_mode"
-    if pir_2 and pir_1 == pir_2:
-        errors[CONF_PIR_2] = "duplicate_pir"
-    if not lights:
-        errors[CONF_LIGHTS] = "at_least_one_light"
-    if timeout_minutes is None or int(timeout_minutes) < 1:
-        errors[CONF_TIMEOUT_MINUTES] = "invalid_timeout"
-    if manual_block_hours is None or int(manual_block_hours) < 1:
-        errors[CONF_MANUAL_BLOCK_TIMEOUT_HOURS] = "invalid_timeout"
-    return errors
-
-
-def _validate_timer_details(user_input: dict[str, Any]) -> dict[str, str]:
-    errors: dict[str, str] = {}
-    lights = user_input.get(CONF_LIGHTS, [])
-    timeout_minutes = user_input.get(CONF_TIMEOUT_MINUTES, 0)
-    manual_block_hours = user_input.get(CONF_MANUAL_BLOCK_TIMEOUT_HOURS, 0)
-
-    if not lights:
-        errors[CONF_LIGHTS] = "at_least_one_light"
-    if timeout_minutes is None or int(timeout_minutes) < 1:
-        errors[CONF_TIMEOUT_MINUTES] = "invalid_timeout"
-    if manual_block_hours is None or int(manual_block_hours) < 1:
-        errors[CONF_MANUAL_BLOCK_TIMEOUT_HOURS] = "invalid_timeout"
-    return errors
+    def _notify_services(self) -> list[str]:
+        services = self.hass.services.async_services().get("notify", {})
+        return [f"notify.{service_name}" for service_name in services.keys()]

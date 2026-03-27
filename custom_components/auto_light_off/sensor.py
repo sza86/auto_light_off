@@ -1,21 +1,18 @@
-"""Sensor platform for Auto Gaszenie Świateł."""
+"""Sensor platform for auto reports."""
 from __future__ import annotations
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from typing import Any
 
-from .const import (
-    DOMAIN,
-    MODE_MOTION,
-    RUNTIME_CONTROLLER,
-    SENSOR_COUNTDOWN,
-    SENSOR_LAST_MOTION,
-    SENSOR_ROOM_STATE,
-)
-from .room_controller import RoomController
+from homeassistant.components.sensor import SensorEntity
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util import slugify
+
+from .const import DOMAIN, ENTITY_KEYS, PERIOD_DAY, PERIOD_MONTH, PERIOD_WEEK, PERIOD_YEAR
+from .report_manager import ReportManager
 
 
 async def async_setup_entry(
@@ -23,114 +20,260 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up sensor entities."""
-    controller: RoomController = entry.runtime_data[RUNTIME_CONTROLLER]
-
+    """Set up report sensors from config entry."""
+    manager: ReportManager = hass.data[DOMAIN][entry.entry_id]
     entities: list[SensorEntity] = [
-        CountdownSensor(controller),
-        RoomStateSensor(controller),
+        ReportStatusSensor(manager, entry),
+        DatabaseOverviewSensor(manager, entry),
+        PeriodReportSensor(manager, entry, PERIOD_DAY),
+        PeriodReportSensor(manager, entry, PERIOD_WEEK),
+        PeriodReportSensor(manager, entry, PERIOD_MONTH),
+        PeriodReportSensor(manager, entry, PERIOD_YEAR),
     ]
 
-    if controller.mode == MODE_MOTION:
-        entities.insert(1, LastMotionSensor(controller))
-    else:
-        ent_reg = er.async_get(hass)
-        entity_id = ent_reg.async_get_entity_id(
-            "sensor", DOMAIN, f"{DOMAIN}_{controller.room_id}_{SENSOR_LAST_MOTION}"
+    for source in manager.sources:
+        entities.extend(
+            [
+                SourceCurrentValueSensor(manager, entry, source),
+                SourceLastStoredValueSensor(manager, entry, source),
+                SourceStatusSensor(manager, entry, source),
+            ]
         )
-        if entity_id:
-            ent_reg.async_remove(entity_id)
 
     async_add_entities(entities)
 
 
-class AutoLightOffBaseEntity:
-    """Shared base behavior for controller-driven entities."""
+class BaseReportSensor(RestoreEntity, SensorEntity):
+    """Base class for report sensors."""
 
     _attr_has_entity_name = True
+    _attr_should_poll = False
 
-    def __init__(self, controller: RoomController) -> None:
-        self.controller = controller
-
-    @property
-    def available(self) -> bool:
-        return True
-
-    @property
-    def device_info(self):
-        return self.controller.device_info
+    def __init__(self, manager: ReportManager, entry: ConfigEntry) -> None:
+        self.manager = manager
+        self.entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_{self.entity_suffix}"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, entry.entry_id)},
+            "name": entry.title,
+            "manufacturer": "sza86",
+            "model": "Automatyzacja raportów",
+        }
+        self._remove_listener = None
 
     async def async_added_to_hass(self) -> None:
-        self.async_on_remove(
-            self.controller.async_add_listener(self.async_write_ha_state)
-        )
+        await super().async_added_to_hass()
+        self._remove_listener = self.manager.register_listener(self._async_manager_updated)
+        state = await self.async_get_last_state()
+        if state and self.native_value is None:
+            self._attr_native_value = state.state
+
+    async def async_will_remove_from_hass(self) -> None:
+        if self._remove_listener:
+            self._remove_listener()
+        await super().async_will_remove_from_hass()
+
+    @callback
+    def _async_manager_updated(self) -> None:
+        self.async_write_ha_state()
 
 
-class CountdownSensor(AutoLightOffBaseEntity, SensorEntity):
-    """Show countdown in MM:SS."""
+class ReportStatusSensor(BaseReportSensor):
+    """Global status sensor."""
 
-    def __init__(self, controller: RoomController) -> None:
-        super().__init__(controller)
-        self._attr_unique_id = f"{DOMAIN}_{controller.room_id}_{SENSOR_COUNTDOWN}"
-        self._attr_name = "Odliczanie do wyłączenia"
-        self._attr_icon = "mdi:timer-outline"
+    entity_suffix = "status"
+    _attr_translation_key = ENTITY_KEYS["status"]
+    _attr_icon = "mdi:file-chart"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     @property
-    def native_value(self):
-        return self.controller.state.countdown_remaining
+    def native_value(self) -> str | None:
+        return self.manager.overall_status().get("status")
 
     @property
-    def extra_state_attributes(self):
-        attrs = {
-            "room_name": self.controller.room_name,
-            "mode": self.controller.mode,
-            "lights_on_count": len(self.controller.get_lights_on()),
-            "timeout_seconds": self.controller.timeout_seconds,
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self.manager.overall_status()
+
+
+class DatabaseOverviewSensor(BaseReportSensor):
+    """Storage and CSV overview sensor."""
+
+    entity_suffix = "database_overview"
+    _attr_translation_key = ENTITY_KEYS["database_overview"]
+    _attr_icon = "mdi:database-eye"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def native_value(self) -> str | None:
+        return self.manager.database_overview().get("status")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self.manager.database_overview()
+
+
+class PeriodReportSensor(BaseReportSensor):
+    """Sensor exposing last report per period."""
+
+    def __init__(self, manager: ReportManager, entry: ConfigEntry, period: str) -> None:
+        self.period = period
+        self.entity_suffix = period
+        self._attr_translation_key = ENTITY_KEYS[period]
+        self._attr_icon = "mdi:file-document-outline"
+        super().__init__(manager, entry)
+
+    @property
+    def native_value(self) -> str | None:
+        report = self.manager.last_report(self.period)
+        return report.get("status")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        report = self.manager.last_report(self.period)
+        return report or {"message": "Brak wygenerowanego raportu"}
+
+
+class BaseSourceSensor(BaseReportSensor):
+    """Base class for dynamic source sensors."""
+
+    _attr_has_entity_name = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, manager: ReportManager, entry: ConfigEntry, source: dict[str, Any]) -> None:
+        self.source = source
+        self.source_entity_id = source["entity_id"]
+        self.source_slug = slugify(self.source_entity_id)
+        self.source_name = source["name"]
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, entry.entry_id)},
+            "name": entry.title,
+            "manufacturer": "sza86",
+            "model": "Automatyzacja raportów",
         }
-        if self.controller.uses_motion_mode():
-            attrs["motion_detected"] = self.controller.is_motion_detected()
-        return attrs
+        super().__init__(manager, entry)
+
+    def _source_state(self) -> dict[str, Any]:
+        return self.manager.source_state(self.source_entity_id)
 
 
-class LastMotionSensor(AutoLightOffBaseEntity, SensorEntity):
-    """Show timestamp of last detected motion."""
+class SourceCurrentValueSensor(BaseSourceSensor):
+    """Current value of a configured source."""
 
-    def __init__(self, controller: RoomController) -> None:
-        super().__init__(controller)
-        self._attr_unique_id = f"{DOMAIN}_{controller.room_id}_{SENSOR_LAST_MOTION}"
-        self._attr_name = "Ostatni ruch"
-        self._attr_device_class = SensorDeviceClass.TIMESTAMP
-        self._attr_icon = "mdi:motion-sensor"
+    _attr_icon = "mdi:counter"
 
-    @property
-    def native_value(self):
-        return self.controller.state.last_motion_ts
-
-
-class RoomStateSensor(AutoLightOffBaseEntity, SensorEntity):
-    """Expose the current internal room state."""
-
-    def __init__(self, controller: RoomController) -> None:
-        super().__init__(controller)
-        self._attr_unique_id = f"{DOMAIN}_{controller.room_id}_{SENSOR_ROOM_STATE}"
-        self._attr_name = "Stan auto gaszenia"
-        self._attr_icon = "mdi:state-machine"
+    def __init__(self, manager: ReportManager, entry: ConfigEntry, source: dict[str, Any]) -> None:
+        self.entity_suffix = f"source_{slugify(source['entity_id'])}_current"
+        self._attr_name = f"{source['name']} obecny odczyt"
+        super().__init__(manager, entry, source)
 
     @property
-    def native_value(self):
-        return self.controller.state.room_state
+    def native_value(self) -> float | None:
+        return self._source_state().get("current_value")
 
     @property
-    def extra_state_attributes(self):
-        attrs = {
-            "room_name": self.controller.room_name,
-            "mode": self.controller.mode,
-            "auto_off_enabled": self.controller.state.auto_off_enabled,
-            "manual_block_enabled": self.controller.state.manual_block_enabled,
-            "manual_block_until": self.controller.state.manual_block_until,
-            "lights_on_count": len(self.controller.get_lights_on()),
-            "configured_lights_count": len(self.controller.lights),
+    def native_unit_of_measurement(self) -> str | None:
+        return self._source_state().get("unit") or None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        source_state = self._source_state()
+        return {
+            "source_name": source_state.get("name", self.source_name),
+            "entity_id": self.source_entity_id,
+            "previous_value": source_state.get("previous_value"),
+            "last_valid_value": source_state.get("last_valid_value"),
+            "raw_state": source_state.get("raw_state"),
+            "last_scan": source_state.get("last_scan"),
+            "issue": source_state.get("issue"),
         }
-        if self.controller.uses_motion_mode():
-            attrs["motion_detected"] = self.controller.is_motion_detected()
-        return attrs
+
+
+class SourceLastStoredValueSensor(BaseSourceSensor):
+    """Last valid value stored in integration storage."""
+
+    _attr_icon = "mdi:database"
+
+    def __init__(self, manager: ReportManager, entry: ConfigEntry, source: dict[str, Any]) -> None:
+        self.entity_suffix = f"source_{slugify(source['entity_id'])}_previous"
+        self._attr_name = f"{source['name']} ostatni odczyt z bazy"
+        super().__init__(manager, entry, source)
+
+    @property
+    def native_value(self) -> float | None:
+        return self._source_state().get("last_valid_value")
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        return self._source_state().get("unit") or None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        source_state = self._source_state()
+        return {
+            "source_name": source_state.get("name", self.source_name),
+            "entity_id": self.source_entity_id,
+            "current_value": source_state.get("current_value"),
+            "previous_value": source_state.get("previous_value"),
+            "last_valid_value": source_state.get("last_valid_value"),
+            "last_scan": source_state.get("last_scan"),
+        }
+
+
+class SourceStatusSensor(BaseSourceSensor):
+    """Diagnostic status sensor per configured source."""
+
+    _attr_icon = "mdi:alert-circle-outline"
+
+    def __init__(self, manager: ReportManager, entry: ConfigEntry, source: dict[str, Any]) -> None:
+        self.entity_suffix = f"source_{slugify(source['entity_id'])}_status"
+        self._attr_name = f"{source['name']} status źródła"
+        super().__init__(manager, entry, source)
+
+    @property
+    def native_value(self) -> str | None:
+        source_state = self._source_state()
+        return source_state.get("issue") or source_state.get("status") or "Brak danych"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        source_state = self._source_state()
+        if not source_state:
+            return {
+                "source_name": self.source_name,
+                "entity_id": self.source_entity_id,
+                "message": "Brak danych diagnostycznych dla źródła",
+            }
+
+        periods = source_state.get("periods", {})
+        return {
+            "source_name": source_state.get("name", self.source_name),
+            "entity_id": self.source_entity_id,
+            "medium": source_state.get("medium"),
+            "role": source_state.get("role"),
+            "unit": source_state.get("unit"),
+            "status": source_state.get("status"),
+            "message": source_state.get("message"),
+            "current_value": source_state.get("current_value"),
+            "previous_value": source_state.get("previous_value"),
+            "last_valid_value": source_state.get("last_valid_value"),
+            "raw_state": source_state.get("raw_state"),
+            "valid": source_state.get("valid"),
+            "issue": source_state.get("issue"),
+            "error_origin": source_state.get("error_origin"),
+            "error_at": source_state.get("error_at"),
+            "last_scan": source_state.get("last_scan"),
+            "scan_interval_minutes": source_state.get("scan_interval_minutes"),
+            "day_start": source_state.get("day_start"),
+            "day_current": source_state.get("day_current"),
+            "day_delta": source_state.get("day_delta"),
+            "week_start": source_state.get("week_start"),
+            "week_current": source_state.get("week_current"),
+            "week_delta": source_state.get("week_delta"),
+            "month_start": source_state.get("month_start"),
+            "month_current": source_state.get("month_current"),
+            "month_delta": source_state.get("month_delta"),
+            "year_start": source_state.get("year_start"),
+            "year_current": source_state.get("year_current"),
+            "year_delta": source_state.get("year_delta"),
+            "periods": periods,
+        }
